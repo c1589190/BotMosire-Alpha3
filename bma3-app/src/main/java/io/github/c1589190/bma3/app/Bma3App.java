@@ -2,6 +2,7 @@ package io.github.c1589190.bma3.app;
 
 import io.github.c1589190.bma3.agentlib.Bma3McpServer;
 import io.github.c1589190.bma3.app.config.AppConfig;
+import io.github.c1589190.bma3.app.config.ConfigLoader;
 import io.github.c1589190.bma3.app.config.ConfigWatcher;
 import io.github.c1589190.bma3.app.logging.Redactor;
 import io.github.c1589190.bma3.memory.SqliteContextDigestStore;
@@ -11,6 +12,7 @@ import io.github.c1589190.bma3.app.config.RuntimePolicy;
 import io.github.c1589190.bma3.app.channel.QqChannelRegistry;
 import io.github.c1589190.bma3.app.channel.QqChannelRuntime;
 import io.github.c1589190.bma3.app.channel.router.QqChannelRouteInput;
+import io.github.c1589190.bma3.app.channel.router.QqChannelPreviewFactory;
 import io.github.c1589190.bma3.app.channel.router.QqChannelRouter;
 import io.github.c1589190.bma3.app.channel.store.QqChannelObservationStore;
 import io.github.c1589190.bma3.app.debug.DebugApi;
@@ -258,6 +260,7 @@ public final class Bma3App implements AutoCloseable {
                 Redactor::redact);
         AtomicReference<RuntimePolicy> runtime =
                 new AtomicReference<>(RuntimePolicy.from(config));
+        logWeightingWarnings(config);
         SourceLabels sourceLabels = SourceLabels.builder()
                 .register(new QqSourceLabeler(() -> directory))
                 .register(new QqOfficialSourceLabeler(officialDirectoryRef::get))
@@ -452,8 +455,9 @@ public final class Bma3App implements AutoCloseable {
                     oneBot.reconcile(next, current.get());
                     applySelfOverrides(accounts, next);
                     officialService.reconcile(next, nextOfficial);
-                    current.set(next);
                     runtime.set(RuntimePolicy.from(next));
+                    current.set(next);
+                    logWeightingWarnings(next);
                 }
             });
             ConfigWatcher activeWatcher = watcher;
@@ -762,6 +766,13 @@ public final class Bma3App implements AutoCloseable {
         return true;
     }
 
+    private static void logWeightingWarnings(AppConfig config) {
+        for (var warning : ConfigLoader.weightingWarnings(config.weighting())) {
+            LOG.warn("event=config_weighting_warning code=ATTRIBUTE_IN_SOURCE_PRIORITY field={}",
+                    warning.field());
+        }
+    }
+
     private static void ingest(MessageBoardStore board,
                                PriorityResolver priorities, SourceKeyer sourceKeyer,
                                AccountRegistry accounts, AtomicReference<AppConfig> current,
@@ -804,7 +815,9 @@ public final class Bma3App implements AutoCloseable {
                 event.senderCard(),
                 event.senderRole());
         var note = extras.note(accountEvent.accountId(), senderId).orElse(null);
-        InboxEntry preview = entry(event, 0L, note, accountEvent.accountId(), directory);
+        InboxEntry preview = QqChannelPreviewFactory.withDirectMention(
+                entry(event, 0L, note, accountEvent.accountId(), directory),
+                source.format(), event.segments());
         channelRouter.ingest(new QqChannelRouteInput(false, accountEvent.accountId(), source,
                 fact.messageId(), senderId, Direction.INBOUND, event.at(), Instant.now(),
                 decision.priority(),

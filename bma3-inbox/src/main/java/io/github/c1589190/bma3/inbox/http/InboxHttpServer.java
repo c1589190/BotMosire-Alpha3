@@ -36,6 +36,8 @@ import java.util.concurrent.Executors;
 /** Minimal loopback HTTP surface for one inbox; MCP tools remain the Agent-facing path. */
 public final class InboxHttpServer implements AutoCloseable {
 
+    private static final Set<String> MANUAL_ACK_FIELDS = Set.of("revision", "indices");
+
     private final String host;
     private final int requestedPort;
     private final String inboxId;
@@ -257,7 +259,7 @@ public final class InboxHttpServer implements AutoCloseable {
         byte[] body = exchange.getRequestBody().readAllBytes();
         JsonNode node;
         if (body.length == 0) {
-            // The only intentional "ack everything" body: an actually empty entity.
+            // An empty body is an explicit manual full ACK.
             node = null;
         } else {
             try {
@@ -273,7 +275,7 @@ public final class InboxHttpServer implements AutoCloseable {
                 // A JSON scalar/array/literal null is not an ACK request. Treating it as an empty
                 // object would silently become the legacy all-visible ACK.
                 return new AckResponse(400, rejection("invalid_body",
-                        Map.of("detail", "ACK body 必须是 JSON 对象；只有空 body 表示人工全量 ACK")));
+                            Map.of("detail", "ACK body 必须是 JSON 对象，空对象或空 body 表示人工全量 ACK")));
             }
         }
         try {
@@ -326,8 +328,12 @@ public final class InboxHttpServer implements AutoCloseable {
                 return new AckResponse(200,
                         service.ackItemsGuarded(new LinkedHashSet<>(ids), revision, identity));
             }
-            // Legacy manual paths: an absent revision stays allowed (revision-only ACK), but a
-            // present one must still be a valid non-negative long instead of being ignored.
+            if (node != null && node.properties().stream().anyMatch(field ->
+                    !MANUAL_ACK_FIELDS.contains(field.getKey()))) {
+                return new AckResponse(400, rejection("invalid_body",
+                        Map.of("detail", "人工 ACK 只接受 revision 和 indices 字段")));
+            }
+            // Preserve legacy manual addressing, with a strict check for any supplied revision.
             Long revision = null;
             JsonNode rawLegacyRevision = node == null ? null : node.get("revision");
             if (rawLegacyRevision != null) {
@@ -337,9 +343,18 @@ public final class InboxHttpServer implements AutoCloseable {
                             Map.of("detail", "revision 必须是 long 范围内的非负整数")));
                 }
             }
-            if (node != null && node.has("indices") && node.path("indices").isArray()) {
+            if (node != null && node.has("indices")) {
+                JsonNode supplied = node.get("indices");
+                if (!supplied.isArray() || supplied.isEmpty()) {
+                    return invalidAckIndices();
+                }
                 List<Integer> indices = new ArrayList<>();
-                node.path("indices").forEach(value -> indices.add(value.asInt()));
+                for (JsonNode value : supplied) {
+                    if (!value.isIntegralNumber() || !value.canConvertToInt() || value.intValue() < 1) {
+                        return invalidAckIndices();
+                    }
+                    indices.add(value.intValue());
+                }
                 return new AckResponse(200, service.ackIndices(indices, revision));
             }
             return new AckResponse(200,
@@ -357,6 +372,11 @@ public final class InboxHttpServer implements AutoCloseable {
             }
             return new AckResponse(400, Map.of("error", "ack_rejected", "detail", message));
         }
+    }
+
+    private static AckResponse invalidAckIndices() {
+        return new AckResponse(400, rejection("invalid_indices",
+                Map.of("detail", "indices 必须是非空正整数数组")));
     }
 
     /**

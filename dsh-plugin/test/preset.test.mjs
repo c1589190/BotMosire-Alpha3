@@ -3,13 +3,14 @@ import { test } from 'node:test'
 
 import { apply, presetDefinition } from '../lib/preset.js'
 
-test('preset mounts the thin face: persona + terminal + image + subagents + plugin door', () => {
+test('preset mounts native workspace instructions alongside its persona and tools', () => {
   const definition = presetDefinition({ get: () => undefined })
   assert.equal(definition.id, 'bma3')
   assert.equal(definition.name, 'BMA3')
   const ids = definition.plugins.map((row) => row.id)
   assert.deepEqual(ids, [
     'persona',
+    'agent-instructions',
     'tool-bash',
     'tool-pwsh',
     'tool-fs',
@@ -20,6 +21,11 @@ test('preset mounts the thin face: persona + terminal + image + subagents + plug
     'tool-session-query',
   ])
   assert.match(definition.plugins[0].name, /persona\.js$/, '行名必须是独立入口文件而不是包名')
+
+  const instructions = definition.plugins.find((row) => row.id === 'agent-instructions')
+  assert.match(instructions.name, /dsh-agent-instructions/)
+  assert.deepEqual(instructions.config, { maxBytes: 65536 })
+  assert.equal(instructions.disabled, undefined)
 
   const fsRow = definition.plugins.find((row) => row.id === 'tool-fs')
   assert.deepEqual(fsRow.config, { read: false, readImage: true, write: false, edit: false },

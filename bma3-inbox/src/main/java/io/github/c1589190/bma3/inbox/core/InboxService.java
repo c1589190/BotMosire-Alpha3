@@ -117,6 +117,7 @@ public final class InboxService {
                 summary, entries, 1, revision, request.priority(),
                 ItemStatus.AVAILABLE, request.availableAt(), Instant.now(), Instant.now(), 1,
                 0L, false);
+        item = item.withAppendedAttention(entry);
         store.append(item);
         afterAppend(item);
         return item;
@@ -144,6 +145,7 @@ public final class InboxService {
                     summary, entries, 1, revision, request.priority(),
                     ItemStatus.AVAILABLE, request.availableAt(), Instant.now(), Instant.now(), 1,
                     0L, continued);
+            created = created.withAppendedAttention(entry);
             store.append(created);
             afterAppend(created);
             return created;
@@ -300,6 +302,7 @@ public final class InboxService {
                 summary, entries, 1, revision, request.priority(),
                 ItemStatus.AVAILABLE, request.availableAt(), Instant.now(), Instant.now(), 1,
                 0L, continued);
+        created = created.withAppendedAttention(entry);
         store.append(created);
         return new ProjectedOutcome(created, true);
     }
@@ -320,6 +323,7 @@ public final class InboxService {
                 summary, entries, target.totalMessages() + 1, revision,
                 Math.max(target.priority(), request.priority()), Instant.now(),
                 target.revision() + 1);
+        updated = updated.withAppendedAttention(incoming);
         store.update(updated);
         return new ProjectedOutcome(updated, true);
     }
@@ -337,6 +341,7 @@ public final class InboxService {
                 summary, entries, 1, revision, request.priority(),
                 ItemStatus.AVAILABLE, request.availableAt(), Instant.now(), Instant.now(), 1,
                 0L, continued, selected, request.channelSummary());
+        created = created.withAppendedAttention(entry);
         store.append(created);
         return new ProjectedOutcome(created, true);
     }
@@ -365,6 +370,7 @@ public final class InboxService {
                 summary, entries, target.totalMessages() + 1, revision,
                 Math.max(target.priority(), request.priority()), Instant.now(),
                 target.revision() + 1, mergedSummary);
+        updated = updated.withAppendedAttention(incoming);
         store.update(updated);
         return new ProjectedOutcome(updated, true);
     }
@@ -651,6 +657,7 @@ public final class InboxService {
                 summary, entries, target.totalMessages() + 1, revision,
                 Math.max(target.priority(), request.priority()), Instant.now(),
                 target.revision() + 1);
+        updated = updated.withAppendedAttention(incoming);
         store.update(updated);
         afterAppend(updated);
         return updated;
@@ -720,6 +727,12 @@ public final class InboxService {
         return List.copyOf(visibleItems());
     }
 
+    public record ItemsSnapshot(long revision, List<InboxItem> items) { }
+
+    public synchronized ItemsSnapshot itemsSnapshot() {
+        return new ItemsSnapshot(panelRevision, visibleItems());
+    }
+
     public synchronized InboxItem item(String itemId) {
         return store.item(itemId)
                 .orElseThrow(() -> new IllegalArgumentException("ITEM_NOT_FOUND"));
@@ -753,7 +766,7 @@ public final class InboxService {
                 List.of(), store.identity(), true);
     }
 
-    /** Explicit "ack everything visible" (tool path); requires no push state. */
+    /** Explicit manual acknowledgement of every unacked item; requires no push state. */
     public synchronized InboxAck ackPanel() {
         List<InboxItem> toAck = new ArrayList<>();
         long covered = ackedRevision;
@@ -953,8 +966,14 @@ public final class InboxService {
         return toAck.stream().map(InboxItem::id).toList();
     }
 
-    /** Acks panel items by their 1-based display index (optionally a contiguous range). */
-    public synchronized InboxAck ackIndices(List<Integer> indices, Long expectedRevision) {
+    /** Acks items by their 1-based display indices. */
+    public InboxAck ackIndices(List<Integer> indices, Long expectedRevision) {
+        return ackIndices(indices, null, null, expectedRevision);
+    }
+
+    /** Resolves a list and optional contiguous range against the same revision and sort order. */
+    public synchronized InboxAck ackIndices(List<Integer> indices, Integer rangeFrom,
+                                             Integer rangeTo, Long expectedRevision) {
         checkRevision(expectedRevision);
         List<InboxItem> visible = visibleItems();
         Set<String> ids = new LinkedHashSet<>();
@@ -963,6 +982,16 @@ public final class InboxService {
                 throw new IllegalArgumentException("INDEX_OUT_OF_RANGE: " + index);
             }
             ids.add(visible.get(index - 1).id());
+        }
+        if (rangeFrom != null || rangeTo != null) {
+            int start = rangeFrom == null ? 1 : rangeFrom;
+            int end = rangeTo == null ? start : rangeTo;
+            if (start < 1 || end < start || end > visible.size()) {
+                throw new IllegalArgumentException("INDEX_RANGE_OUT_OF_BOUNDS: " + start + ".." + end);
+            }
+            for (int index = start - 1; index < end; index++) {
+                ids.add(visible.get(index).id());
+            }
         }
         return ackItems(ids, null);
     }
@@ -1059,6 +1088,8 @@ public final class InboxService {
      */
     private void checkRevision(Long expectedRevision) {
         if (expectedRevision != null && expectedRevision != panelRevision) {
+            bump(ackConflicts, "metric_ack_conflicts");
+            recordError("REVISION_CONFLICT index expected=" + expectedRevision + " current=" + panelRevision);
             throw new IllegalArgumentException(
                     "REVISION_CONFLICT: expected=" + expectedRevision + " current=" + panelRevision);
         }
@@ -1642,10 +1673,13 @@ public final class InboxService {
         int renderedAfter = entries.stream().mapToInt(entry -> entry.render().length()).sum();
         int truncatedChars = Math.max(0, renderedBefore - renderedAfter);
         int omitted = includeOmitted ? Math.max(0, item.totalMessages() - entries.size()) : 0;
+        long shownMentions = entries.stream().filter(entry -> !entry.mentionSource().isEmpty()).count();
+        InboxAttention foldedAttention = includeOmitted && item.attention().directMentions() > shownMentions
+                ? item.attention() : null;
         return new PanelItem(index, item.id(), item.source(), item.sourceLabel(), item.priority(),
                 entries, item.totalMessages(), omitted, item.status(), item.updatedAt(),
                 item.continued(), truncatedChars, item.frozenRevision(), waitingForQuiet,
-                item.displayChannel(), item.channelSummary());
+                item.displayChannel(), item.channelSummary(), foldedAttention);
     }
 
     /** Keeps the newest entries that fit; a single over-long entry is truncated. */
@@ -1682,7 +1716,7 @@ public final class InboxService {
             markers.add("…");
         }
         return new InboxEntry(entry.localSeq(), entry.at(), entry.sender(), text, markers,
-                entry.channel(), entry.evidence());
+                entry.channel(), entry.evidence(), entry.mentionSource());
     }
 
     private void recordError(String code) {

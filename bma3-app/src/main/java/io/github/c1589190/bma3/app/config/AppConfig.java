@@ -683,6 +683,8 @@ public record AppConfig(
             /** Text prefixes that raise {@code qq_command} (default {@code /} and {@code !}). */
             java.util.List<String> commandPrefixes) {
 
+        public static final String PERSON_ATTRIBUTE_PREFIX = "qq_person_id/";
+
         public Weighting {
             rules = rules == null ? java.util.List.of() : java.util.List.copyOf(rules);
             commandPrefixes = commandPrefixes == null || commandPrefixes.isEmpty()

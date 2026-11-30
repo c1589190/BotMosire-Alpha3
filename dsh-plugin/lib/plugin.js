@@ -116,7 +116,7 @@ export function applyPlugin(ctx, { runtime = {}, inbox = {}, preset = {} } = {})
     reclaimManagedLock: inbox.stateFile === undefined,
     hasMcp(agent) {
       try {
-        return ctx.tools.definitions(agent).some((tool) => tool.name === 'mcp__bma3__inbox_list')
+        return ctx.tools.definitions(agent).some((tool) => tool.name === 'mcp__bma3__inbox_items')
       } catch {
         return false
       }

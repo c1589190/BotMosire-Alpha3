@@ -98,6 +98,7 @@ public final class InboxGetTool implements AgentTool {
             body.put("continued", item.continued());
             body.put("displayChannel", item.displayChannel());
             body.put("channelSummary", item.channelSummary());
+            body.put("attention", item.attention());
             body.put("entries", entries);
             return InboxTools.json(body);
         } catch (IllegalArgumentException failure) {

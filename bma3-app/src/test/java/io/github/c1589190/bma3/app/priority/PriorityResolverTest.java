@@ -232,6 +232,34 @@ class PriorityResolverTest {
         assertThat(json.path("commandPrefixes").toString()).contains(".");
     }
 
+    @Test
+    void explainReusesTheSourceKeyProjectionWithoutRewritingOpaqueSources() throws Exception {
+        String group = "qq_group/955432692";
+        String official = "qq_official_group/openid-fixture";
+        String opaque = "other/custom/room";
+        AppConfig.Weighting weighting = new AppConfig.Weighting(300, -300, 1000, 30, 1,
+                Map.of("qq_group", 200, group, 280, official, 310, opaque, 120),
+                attributes(), List.of(new AppConfig.ContentRule("notice", "prefix", 30, true, group)));
+        AgentTool tool = PriorityTools.all(new PriorityResolver(() -> weighting)).getFirst();
+        ObjectMapper mapper = new ObjectMapper();
+        Map<String, String> addressToKey = Map.of(
+                "qq_group/bot-1/955432692", group,
+                "qq_official_group/official-bot/openid-fixture", official,
+                group, group, official, official, opaque, opaque);
+        Map<String, Integer> scores = Map.of(group, 310, official, 310, opaque, 120);
+        for (var entry : addressToKey.entrySet()) {
+            ToolResult result = tool.execute(call(Map.of("source", entry.getKey(), "text", "notice")));
+            assertThat(result.success()).as(result.message()).isTrue();
+            var json = mapper.readTree(result.message());
+            assertThat(json.path("source").asText()).isEqualTo(entry.getKey());
+            assertThat(json.path("sourceKey").asText()).isEqualTo(entry.getValue());
+            assertThat(json.path("priority").asInt()).isEqualTo(scores.get(entry.getValue()));
+            assertThat(json.path("reasons").get(0).asText()).contains(entry.getValue());
+        }
+        ToolResult invalid = tool.execute(call(Map.of("source", "qq_group//955432692")));
+        assertThat(invalid.code()).isEqualTo("INVALID_ARGUMENT");
+    }
+
     private static ToolContext call(Map<String, Object> arguments) {
         return new ToolContext(AccessToken.DEFAULT,
                 AgentPermissionSet.unrestricted(AccessToken.DEFAULT),

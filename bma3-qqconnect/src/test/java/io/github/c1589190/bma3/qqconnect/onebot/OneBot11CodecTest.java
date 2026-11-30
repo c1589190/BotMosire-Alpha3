@@ -71,6 +71,8 @@ class OneBot11CodecTest {
                   "time": 1762700002,
                   "message": [
                     {"type": "at", "data": {"qq": "10001", "name": "Bot"}},
+                    {"type": "at", "data": {"qq": "all", "is_you": "true"}},
+                    {"type": "at", "data": {"qq": "20002", "is_you": "true"}},
                     {"type": "image", "data": {"file": "abc.image", "url": "https://cdn/x?rkey=1",
                                                "sub_type": 1, "summary": "[动画表情]"}},
                     {"type": "text", "data": {"text": "看图"}}
@@ -90,6 +92,8 @@ class OneBot11CodecTest {
                 .filter(segment -> "at".equals(segment.type())).findFirst().orElseThrow();
         assertThat(at.data("qq")).isEqualTo("10001");
         assertThat(at.data("name")).isEqualTo("Bot");
+        assertThat(event.segments().stream().filter(segment -> "at".equals(segment.type()))
+                .map(segment -> segment.data("is_you")).toList()).containsExactly("true", "", "");
     }
 
     @Test

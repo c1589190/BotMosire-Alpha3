@@ -59,6 +59,45 @@ class InboxPanelTest {
     }
 
     @Test
+    void aFoldedMentionKeepsItsBoardReferenceAcrossRestart() throws Exception {
+        Path database = tempDir.resolve("mentions.db");
+        SourceView source = SourceView.of("qq_thread/fixture", "group");
+        String rawSource = "qq_group/bot-a/123";
+        Instant now = Instant.now();
+        InboxEntry mention = new InboxEntry(1, now, "sender", "direct mention", List.of())
+                .withMentionSource(rawSource);
+        AppendItem first = AppendItem.projected(source, mention, 300, now, "primary",
+                java.util.Map.of());
+        try (SqliteInboxStore store = new SqliteInboxStore(database)) {
+            InboxService inbox = service(store, 6, 6);
+            inbox.appendProjectedOnce("first", first);
+            inbox.appendProjectedOnce("first", first);
+            inbox.appendProjected(AppendItem.projected(source, mention, 300,
+                    now, "secondary", java.util.Map.of()));
+            assertThat(inbox.panel().items().getFirst().attention()).isNull();
+            for (int seq = 2; seq <= 420; seq++) {
+                InboxEntry entry = new InboxEntry(seq, now, "sender", "ordinary", List.of());
+                inbox.appendProjected(AppendItem.projected(source, entry, 200, now,
+                        "primary", java.util.Map.of()));
+            }
+        }
+        try (SqliteInboxStore store = new SqliteInboxStore(database)) {
+            InboxService inbox = service(store, 6, 6);
+            PanelItem item = inbox.panel().items().getFirst();
+            assertThat(item.totalMessages()).isEqualTo(420);
+            assertThat(item.entries()).extracting(InboxEntry::localSeq)
+                    .containsExactly(415L, 416L, 417L, 418L, 419L, 420L);
+            assertThat(item.omittedMessages()).isEqualTo(414);
+            assertThat(item.attention()).isEqualTo(new InboxAttention(1, rawSource, 1));
+            InboxPanel pushed = inbox.awaitPush(0, Duration.ofSeconds(2));
+            assertThat(pushed.items().getFirst().attention()).isEqualTo(item.attention());
+            assertThat(inbox.ackItemsGuarded(java.util.Set.of(item.id()), pushed.revision(),
+                    pushed.inboxIdentity()).complete()).isTrue();
+            assertThat(inbox.item(item.id()).attention()).isEqualTo(item.attention());
+        }
+    }
+
+    @Test
     void limitsPanelItemsAndSortsByPriority() {
         Instant t0 = Instant.parse("2026-11-10T00:00:00Z");
         try (SqliteInboxStore store = new SqliteInboxStore(tempDir.resolve("inbox.db"))) {

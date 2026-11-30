@@ -152,6 +152,55 @@ class InboxToolsTest {
                     "indices", List.of(1), "revision", revision)));
             assertThat(stale.success()).isFalse();
             assertThat(stale.message()).contains("REVISION_CONFLICT");
+            assertThat(service.status().ackConflicts()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void incompleteManualAckKeepsNewAndWindowOverflowItemsUnacked() throws Exception {
+        try (SqliteInboxStore store = new SqliteInboxStore(tempDir.resolve("ack-selection.db"))) {
+            InboxService service = service(store);
+            append(service, "qq_group/bot-1/1", 100, "initial");
+            long oldRevision = service.panel().revision();
+            for (int i = 2; i <= 8; i++) {
+                append(service, "qq_group/bot-1/" + i, 100 + i, "new");
+            }
+            assertThat(service.panel().items()).hasSize(6);
+            var before = service.status();
+            AgentTool ack = new InboxAckTool(service);
+            String itemId = service.items().getFirst().id();
+            List<Map<String, Object>> invalid = List.of(
+                    Map.of("revision", oldRevision),
+                    Map.of("unexpected", true),
+                    Map.of("indices", List.of()),
+                    Map.of("indices", List.of(1, "2")),
+                    Map.of("indices", List.of(1.0)),
+                    Map.of("indices", List.of(0)),
+                    Map.of("rangeTo", "2"),
+                    Map.of("rangeFrom", 3, "rangeTo", 2),
+                    Map.of("rangeTo", new java.math.BigInteger("4294967297")),
+                    Map.of("itemIds", List.of(itemId), "indices", List.of(1)),
+                    Map.of("itemIds", List.of(itemId, itemId)),
+                    Map.of("indices", List.of(1), "revision", 1.0));
+            for (Map<String, Object> args : invalid) {
+                ToolResult rejected = ack.execute(call(args));
+                assertThat(rejected.success()).as("%s", args).isFalse();
+                assertThat(rejected.code()).as("%s", args).isEqualTo("INVALID_ARGUMENT");
+                assertThat(service.status().panelRevision()).isEqualTo(before.panelRevision());
+                assertThat(service.status().ackedRevision()).isEqualTo(before.ackedRevision());
+                assertThat(service.items()).hasSize(8);
+            }
+
+            ToolResult oversized = ack.execute(call(Map.of(
+                    "indices", List.of(1), "rangeTo", Integer.MAX_VALUE)));
+            assertThat(oversized.message()).contains("INDEX_RANGE_OUT_OF_BOUNDS");
+            assertThat(service.items()).hasSize(8);
+
+            ToolResult selected = ack.execute(call(Map.of(
+                    "indices", List.of(3), "rangeTo", 2, "revision", before.panelRevision())));
+            assertThat(selected.success()).as(selected.message()).isTrue();
+            assertThat(mapper.readTree(selected.message()).path("ackedItemIds")).hasSize(3);
+            assertThat(service.items()).hasSize(5);
         }
     }
 

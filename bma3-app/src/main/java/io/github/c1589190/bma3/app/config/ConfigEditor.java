@@ -17,9 +17,8 @@ import java.util.Map;
  *
  * <p>Two rules keep this safe without a whitelist (the operator asked for unrestricted edits):</p>
  * <ol>
- *   <li><b>Validate before touching the real file.</b> The patched tree is serialized into a
- *       throwaway directory and loaded through {@link ConfigLoader}, so schema/range errors never
- *       reach disk.</li>
+ *   <li><b>Validate before touching the real file.</b> The patched YAML is parsed and validated
+ *       through {@link ConfigLoader} before replacing the file.</li>
  *   <li><b>Atomic replace.</b> The validated bytes are written next to the target and moved with
  *       {@code ATOMIC_MOVE}, so {@link ConfigWatcher} never observes a half-written file.</li>
  * </ol>
@@ -37,10 +36,19 @@ public final class ConfigEditor {
     public record Result(AppConfig config, String serialized) {
     }
 
-    public static Result patch(Path root, Map<String, String> env, Map<String, Object> patch,
-                               List<String> unset) {
+    public static synchronized Result patch(Path root, Map<String, String> env,
+                                            Map<String, Object> patch, List<String> unset) {
         Path file = ConfigLoader.configFile(root);
-        ObjectNode tree = readTree(file);
+        String original = readFile(file);
+        ObjectNode tree = readTree(original);
+        JsonNode previousWeighting = tree.path("weighting").deepCopy();
+        if (original.contains("${ENV:")) {
+            try {
+                previousWeighting = ConfigLoader.readYaml(original, env).path("weighting");
+            } catch (ConfigException ignored) {
+                // An invalid original may be the very reason for the patch.
+            }
+        }
         if (patch != null) {
             patch.forEach((path, value) -> apply(tree, path, value));
         }
@@ -51,45 +59,75 @@ public final class ConfigEditor {
         try {
             serialized = YAML.writerWithDefaultPrettyPrinter().writeValueAsString(tree);
         } catch (Exception failure) {
-            throw new ConfigException("config", "序列化失败: " + failure.getMessage());
+            throw new ConfigException("config", "序列化失败");
         }
-        AppConfig config = validate(env, serialized);
+        JsonNode candidate = ConfigLoader.readYaml(serialized, env);
+        validateWeightingEdits(previousWeighting, candidate.path("weighting"));
+        AppConfig config = ConfigLoader.validateParsed(candidate);
         write(file, serialized);
         return new Result(config, serialized);
     }
 
-    private static ObjectNode readTree(Path file) {
+    private static String readFile(Path file) {
         try {
-            if (!Files.exists(file)) {
-                return YAML.createObjectNode();
-            }
-            String raw = Files.readString(file);
-            if (raw.isBlank()) {
-                return YAML.createObjectNode();
-            }
+            return Files.exists(file) ? Files.readString(file) : "";
+        } catch (IOException failure) {
+            throw new ConfigException("config", ConfigLoader.safeIoMessage(failure));
+        }
+    }
+
+    private static ObjectNode readTree(String raw) {
+        if (raw.isBlank()) {
+            return YAML.createObjectNode();
+        }
+        try {
             JsonNode node = YAML.readTree(raw);
             if (node == null || !node.isObject()) {
                 throw new ConfigException("config", "配置文件根节点必须是映射");
             }
             return (ObjectNode) node;
         } catch (IOException failure) {
-            throw new ConfigException("config", "读取失败: " + failure.getMessage());
+            throw new ConfigException("config", ConfigLoader.safeIoMessage(failure));
         }
     }
 
-    /** Validating the candidate in an isolated directory means the live file is never touched. */
-    private static AppConfig validate(Map<String, String> env, String serialized) {
-        Path tempDir = null;
-        try {
-            tempDir = Files.createTempDirectory("bma3-config-check");
-            Path candidate = tempDir.resolve("config");
-            Files.createDirectories(candidate);
-            Files.writeString(candidate.resolve("app.yaml"), serialized);
-            return ConfigLoader.load(tempDir, env);
-        } catch (IOException failure) {
-            throw new ConfigException("config", "临时校验目录创建失败: " + failure.getMessage());
-        } finally {
-            deleteQuietly(tempDir);
+    private static void validateWeightingEdits(JsonNode previous, JsonNode candidate) {
+        if (candidate.equals(previous) || candidate.isMissingNode() || candidate.isNull()) {
+            return;
+        }
+        if (!candidate.isObject()) {
+            throw new ConfigException("weighting", "必须是映射");
+        }
+        validateWeightTable(previous, candidate, "sourcePriority");
+        validateWeightTable(previous, candidate, "attributes");
+    }
+
+    private static void validateWeightTable(JsonNode previous, JsonNode candidate, String table) {
+        JsonNode oldTable = previous.path(table);
+        JsonNode newTable = candidate.path(table);
+        if (newTable.equals(oldTable) || newTable.isMissingNode() || newTable.isNull()) {
+            return;
+        }
+        String field = "weighting." + table;
+        if (!newTable.isObject()) {
+            throw new ConfigException(field, "必须是映射");
+        }
+        for (var entry : newTable.properties()) {
+            String key = entry.getKey();
+            JsonNode value = entry.getValue();
+            if (value.equals(oldTable.get(key))) {
+                continue;
+            }
+            if ("sourcePriority".equals(table)) {
+                var misplaced = ConfigLoader.misplacedSourcePriorityKey(key);
+                if (misplaced != null) {
+                    throw new ConfigException(List.of(misplaced));
+                }
+            }
+            if (key.isBlank() || !value.isIntegralNumber() || !value.canConvertToInt()
+                    || value.intValue() < -1000 || value.intValue() > 1000) {
+                throw new ConfigException(field, "键须非空，权重必须是 -1000..1000 的整数");
+            }
         }
     }
 
@@ -166,22 +204,5 @@ public final class ConfigEditor {
             }
         }
         return tokens;
-    }
-
-    private static void deleteQuietly(Path directory) {
-        if (directory == null) {
-            return;
-        }
-        try (var paths = Files.walk(directory)) {
-            paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
-                try {
-                    Files.deleteIfExists(path);
-                } catch (IOException ignored) {
-                    // best effort
-                }
-            });
-        } catch (IOException ignored) {
-            // best effort
-        }
     }
 }

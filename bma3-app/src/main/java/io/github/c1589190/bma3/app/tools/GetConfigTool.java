@@ -24,7 +24,7 @@ public final class GetConfigTool implements AgentTool {
 
     @Override
     public String description() {
-        return "读取当前生效的配置（weighting 规则与加分、inbox.display、qqconnect.send 上限、账号、端口、日志级别）。"
+        return "读取当前生效的配置（weighting 规则、加分和警告，inbox.display、qqconnect.send 上限、账号、端口、日志级别）。"
                 + "只返回非敏感值；token 只以环境变量名出现。";
     }
 

@@ -1,6 +1,7 @@
 package io.github.c1589190.bma3.inbox.core;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -29,7 +30,8 @@ public record InboxEntry(
         String text,
         List<String> markers,
         String channel,
-        Map<String, Object> evidence) {
+        Map<String, Object> evidence,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) String mentionSource) {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
@@ -41,6 +43,12 @@ public record InboxEntry(
         markers = markers == null ? List.of() : List.copyOf(markers);
         channel = channel == null ? "" : channel.trim();
         evidence = immutableMap(evidence);
+        mentionSource = mentionSource == null ? "" : mentionSource;
+    }
+
+    public InboxEntry(long localSeq, Instant at, String sender, String text, List<String> markers,
+                      String channel, Map<String, Object> evidence) {
+        this(localSeq, at, sender, text, markers, channel, evidence, "");
     }
 
     /** Backward-compatible constructor for legacy callers and old persisted JSON (no channel). */
@@ -61,12 +69,16 @@ public record InboxEntry(
         }
         List<String> next = new java.util.ArrayList<>(markers);
         next.add(marker);
-        return new InboxEntry(localSeq, at, sender, text, next, channel, evidence);
+        return new InboxEntry(localSeq, at, sender, text, next, channel, evidence, mentionSource);
     }
 
     /** Copy with channel/evidence metadata; the rendered body is untouched. */
     public InboxEntry withChannelEvidence(String nextChannel, Map<String, Object> nextEvidence) {
-        return new InboxEntry(localSeq, at, sender, text, markers, nextChannel, nextEvidence);
+        return new InboxEntry(localSeq, at, sender, text, markers, nextChannel, nextEvidence, mentionSource);
+    }
+
+    public InboxEntry withMentionSource(String source) {
+        return new InboxEntry(localSeq, at, sender, text, markers, channel, evidence, source);
     }
 
     public String render() {

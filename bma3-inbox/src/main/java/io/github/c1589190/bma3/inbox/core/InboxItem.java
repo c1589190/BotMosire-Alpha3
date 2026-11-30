@@ -34,7 +34,8 @@ public record InboxItem(
         /** Single channel whose body is projected into this item; empty for legacy items. */
         String displayChannel,
         /** Opaque, structured channel/evidence summary; empty for legacy items. */
-        Map<String, Object> channelSummary) {
+        Map<String, Object> channelSummary,
+        InboxAttention attention) {
 
     public InboxItem {
         sourceLabel = sourceLabel == null || sourceLabel.isBlank() ? source : sourceLabel;
@@ -44,6 +45,27 @@ public record InboxItem(
         status = status == null ? ItemStatus.AVAILABLE : status;
         displayChannel = displayChannel == null ? "" : displayChannel.trim();
         channelSummary = InboxEntry.immutableMap(channelSummary);
+        attention = attention == null ? InboxAttention.EMPTY : attention;
+    }
+
+    public InboxItem(String id, String source, String sourceLabel, String summary,
+                     List<InboxEntry> entries, int totalMessages, long eventRevision, int priority,
+                     ItemStatus status, Instant availableAt, Instant createdAt, Instant updatedAt,
+                     int revision, long frozenRevision, boolean continued, String displayChannel,
+                     Map<String, Object> channelSummary) {
+        this(id, source, sourceLabel, summary, entries, totalMessages, eventRevision, priority,
+                status, availableAt, createdAt, updatedAt, revision, frozenRevision, continued,
+                displayChannel, channelSummary, InboxAttention.EMPTY);
+    }
+
+    InboxItem withAppendedAttention(InboxEntry entry) {
+        InboxAttention updated = attention.append(entry);
+        if (updated == attention) {
+            return this;
+        }
+        return new InboxItem(id, source, sourceLabel, summary, entries, totalMessages, eventRevision,
+                priority, status, availableAt, createdAt, updatedAt, revision, frozenRevision,
+                continued, displayChannel, channelSummary, updated);
     }
 
     /** Compatibility constructor for old call sites/tests; no structured entries yet. */
@@ -71,20 +93,20 @@ public record InboxItem(
     public InboxItem withStatus(ItemStatus newStatus) {
         return new InboxItem(id, source, sourceLabel, summary, entries, totalMessages,
                 eventRevision, priority, newStatus, availableAt, createdAt, updatedAt,
-                revision + 1, frozenRevision, continued, displayChannel, channelSummary);
+                revision + 1, frozenRevision, continued, displayChannel, channelSummary, attention);
     }
 
     /** Marks the item as "grew after delivery" (shown to readers as 续). */
     public InboxItem withContinued(boolean value) {
         return new InboxItem(id, source, sourceLabel, summary, entries, totalMessages,
                 eventRevision, priority, status, availableAt, createdAt, updatedAt,
-                revision, frozenRevision, value, displayChannel, channelSummary);
+                revision, frozenRevision, value, displayChannel, channelSummary, attention);
     }
 
     public InboxItem withFrozen(long pushRevision) {
         return new InboxItem(id, source, sourceLabel, summary, entries, totalMessages,
                 eventRevision, priority, status, availableAt, createdAt, updatedAt,
-                revision, pushRevision, continued, displayChannel, channelSummary);
+                revision, pushRevision, continued, displayChannel, channelSummary, attention);
     }
 
     /** Sets the item's lifetime channel projection and summary without touching body content. */
@@ -92,7 +114,7 @@ public record InboxItem(
                                            Map<String, Object> nextChannelSummary) {
         return new InboxItem(id, source, sourceLabel, summary, entries, totalMessages,
                 eventRevision, priority, status, availableAt, createdAt, updatedAt,
-                revision, frozenRevision, continued, nextDisplayChannel, nextChannelSummary);
+                revision, frozenRevision, continued, nextDisplayChannel, nextChannelSummary, attention);
     }
 
     public InboxItem withPanelState(String nextSummary, List<InboxEntry> nextEntries,
@@ -110,13 +132,13 @@ public record InboxItem(
         return new InboxItem(id, source, sourceLabel, nextSummary, nextEntries,
                 nextTotalMessages, nextEventRevision, nextPriority, status, availableAt,
                 createdAt, nextUpdatedAt, nextRevision, frozenRevision, continued,
-                displayChannel, nextChannelSummary);
+                displayChannel, nextChannelSummary, attention);
     }
 
     /** Evidence-only mutation: never changes entries/summary/push state or wake metadata. */
     public InboxItem withEvidenceState(int nextPriority, Map<String, Object> nextChannelSummary) {
         return new InboxItem(id, source, sourceLabel, summary, entries, totalMessages,
                 eventRevision, nextPriority, status, availableAt, createdAt, updatedAt,
-                revision, frozenRevision, continued, displayChannel, nextChannelSummary);
+                revision, frozenRevision, continued, displayChannel, nextChannelSummary, attention);
     }
 }

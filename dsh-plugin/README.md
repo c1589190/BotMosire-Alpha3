@@ -12,6 +12,8 @@ Linux 一键包在目标 DSH profile 加载一条 `bma3-plugin` 入口，组装�
 
 Linux BMA3 预设使用会话工作区中的 `systemprompt.md`，找不到可用文件时读取 `$DSH_HOME/bma3/systemprompt.md`（通常是 `~/.dsh/bma3/systemprompt.md`）。显式的 `preset.promptFile` 优先。示例见 [`examples/systemprompt.md`](examples/systemprompt.md)。
 
+会话工作目录下的 `AGENTS.md` 可存放 Bot 人设和工作注意事项。BMA3 复用 DSH Standard 的工作区指令加载器，首轮把适用的文件正文作为用户上下文送给模型。在 DSH Web 展开「上下文注入」即可查看。billion-context `0.1.218` 按默认规则保留工作区指令。宿主按自己的工作区指令规则刷新内容，外部编辑后可新开会话确认新版已加载。
+
 在 Linux profile 的 `cordis.patch.yml` 可覆盖同一入口的配置。宿主用这一段 `config` 替换默认值，已有的运行时和 Inbox 设置也应写在同一段。
 
 ```yaml
@@ -30,6 +32,7 @@ Linux BMA3 预设使用会话工作区中的 `systemprompt.md`，找不到可用
 | 行 | 给什么 |
 |---|---|
 | `persona` | 你的 system prompt（遮蔽 `deployment:persona-prefix`） |
+| `agent-instructions` | DSH 原生工作区指令，与 Standard 使用相同的每链 65,536 字节预算 |
 | `tool-bash` / `tool-pwsh` | `bash`（Windows 上是 `pwsh`） |
 | `tool-fs` | **只有 `read_image`**（`read`/`write`/`edit` 关；文本读写走 bash） |
 | `tool-subagent-control` + `tool-subagent` | 子 Agent（`agentPreset: minimal`） |
@@ -59,7 +62,7 @@ Linux 目标宿主为 DSH Web `0.2.2-rc.5`。`bma3_runtime` 支持 `status`、`s
 构建后从本仓库运行：
 
 ```bash
-dsh plugin --profile web add "$PWD/dist/mosire-bma3-dsh-0.0.9-fix3-linux-x64-full.tgz" --ignore-scripts
+dsh plugin --profile web add "$PWD/dist/mosire-bma3-dsh-0.10.1-early-linux-x64-full.tgz" --ignore-scripts
 dsh --profile web
 ```
 
@@ -92,7 +95,7 @@ Windows 候选包以 `pwsh -File packaging/build-dsh-bundle-windows.ps1` 构建�
     runtime:
       source: local-jar
       javaPath: /usr/bin/java
-      jarPath: /opt/bma3/bma3-app-0.0.9-fix3.jar
+      jarPath: /opt/bma3/bma3-app-0.10.1-early.jar
       configRoot: /opt/bma3/run
       autoStart: false
 ```

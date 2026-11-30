@@ -44,9 +44,9 @@ public final class SetConfigTool implements AgentTool {
     @Override
     public String description() {
         return "修改 config/app.yaml 并触发热重载。patch 是 {点分路径: 值}，unset 是路径数组。"
-                + "校验失败不会落盘；返回 applied/reloaded 与生效后的关键策略值。"
-                + "例：patch={\"weighting.sourcePriority.qq_group\":150}、"
-                + "unset=[\"weighting.attributes.qq_at_all\"]。";
+                + "校验失败不会落盘。返回 applied/reloaded 与生效后的关键策略值。"
+                + "群和私聊基准分写入 weighting.sourcePriority。"
+                + "QQ 人员加分写入 weighting.attributes.qq_person_id/<QQ号>，权重用整数。";
     }
 
     @Override

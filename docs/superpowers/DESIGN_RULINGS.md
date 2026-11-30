@@ -170,6 +170,9 @@
 | D-090 | 2026-11-24 | 本会话用户消息 | 「问题来了，类似一键包一样的安装即有运行时该如何达成？虽然说整合为了插件的正式功能，但是还是要区分带jar和不带jar的，我建议走的是把jar和运行时放在一键包里方便直接安装，这是否可行？」 | 历史发行设想为两种产物。D-091 取代双产物发行，保留一键包内置 BMA3 JAR 和 Java 的布局。 |
 | D-091 | 2026-11-24 | 本会话用户消息 | 「算了，想了一下，纯插件包取缔掉吧，只提供一键包」 | Linux DSH 只发行内置 BMA3 JAR、Java 21 和启动器的一键包。新安装默认使用包内镜像。一条 DSH 插件入口组装三个组件，既有本地 JAR 或外部服务的配置走同一插件的来源选择与迁移流程。[发行与安装](specs/2026-11-24-dsh-unified-plugin-linux-design.md#发行与安装) |
 | D-092 | 2026-11-24 | 本会话用户消息 | 「先提交并推送、发布0.0.9-fix2，其中只包括linux一键包」 | 提交并推送当前 Linux DSH 插件改动和升级修复。GitHub `v0.0.9-fix2` 预发布资产仅包含 Linux x86_64 一键包。 |
+| D-093 | 2026-11-30 | 本会话用户消息 | 「那么，先开始修复吧」 | 按调查的首批范围修复 Inbox ACK 误确认和权重写入静默失效，统一优先级解释与入站的来源投影。[设计](specs/2026-11-30-inbox-ack-and-weighting-fixes-design.md) · [计划](plans/2026-11-30-inbox-ack-and-weighting-fixes-plan.md) |
+| D-094 | 2026-12-01 | 本会话用户消息 | 「继续工作，已调整思考等级」 | 本轮接续处理单来源积压。Inbox 条目保存实际收录的直接点名次数和最近消息板定位，面板折叠点名时显示该线索。[设计](specs/2026-12-01-inbox-backlog-mentions-design.md) · [计划](plans/2026-12-01-inbox-backlog-mentions-plan.md) |
+| D-095 | 2026-12-01 | 本会话用户消息 | 「所以实际要做的只有让插件的bma3预设支持standard预设的@deepseek-ai/dsh-agent-instructions，能否实现目标？」 | BMA3 预设按 Standard 挂载 DSH 原生工作区指令，用户在会话工作目录维护 `AGENTS.md`，压缩沿用代理已有保护。[设计](specs/2026-12-01-dsh-workspace-instructions-design.md) · [计划](plans/2026-12-01-dsh-workspace-instructions-plan.md) |
 
 ## 待裁定
 

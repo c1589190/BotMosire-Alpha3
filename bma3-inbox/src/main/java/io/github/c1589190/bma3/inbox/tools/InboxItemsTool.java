@@ -47,8 +47,8 @@ public final class InboxItemsTool implements AgentTool {
     public ToolResult execute(ToolContext context) {
         int limit = context.arguments().get("limit") instanceof Number number
                 ? Math.max(1, Math.min(200, number.intValue())) : 50;
-        List<InboxItem> items = service.items();
-        boolean includeOmitted = true;
+        InboxService.ItemsSnapshot snapshot = service.itemsSnapshot();
+        List<InboxItem> items = snapshot.items();
         List<Map<String, Object>> rows = new ArrayList<>();
         int index = 0;
         for (InboxItem item : items) {
@@ -73,7 +73,7 @@ public final class InboxItemsTool implements AgentTool {
             rows.add(row);
         }
         return InboxTools.json(Map.of(
-                "revision", service.panel().revision(),
+                "revision", snapshot.revision(),
                 "total", items.size(),
                 "shown", rows.size(),
                 "items", rows));

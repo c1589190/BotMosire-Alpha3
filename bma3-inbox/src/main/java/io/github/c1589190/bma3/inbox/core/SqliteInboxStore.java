@@ -88,7 +88,8 @@ public final class SqliteInboxStore implements InboxStore {
                           frozen_revision INTEGER NOT NULL DEFAULT 0,
                           continued INTEGER NOT NULL DEFAULT 0,
                           display_channel TEXT NOT NULL DEFAULT '',
-                          channel_summary_json TEXT NOT NULL DEFAULT '{}'
+                          channel_summary_json TEXT NOT NULL DEFAULT '{}',
+                          attention_json TEXT
                         )
                         """);
                 ensureColumn(statement, "inbox_item", "source_label", "TEXT");
@@ -102,6 +103,7 @@ public final class SqliteInboxStore implements InboxStore {
                         "TEXT NOT NULL DEFAULT ''");
                 ensureColumn(statement, "inbox_item", "channel_summary_json",
                         "TEXT NOT NULL DEFAULT '{}'");
+                ensureColumn(statement, "inbox_item", "attention_json", "TEXT");
                 statement.execute("""
                         CREATE INDEX IF NOT EXISTS idx_inbox_item_active_source
                         ON inbox_item(source, status, frozen_revision, created_at)
@@ -176,7 +178,8 @@ public final class SqliteInboxStore implements InboxStore {
                 INSERT INTO inbox_item (id, source, source_label, summary, entries_json,
                   total_messages, event_revision, priority, status, available_at, created_at,
                   updated_at, revision, frozen_revision, continued, display_channel,
-                  channel_summary_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  channel_summary_json, attention_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)) {
             bindInsert(statement, item);
             statement.executeUpdate();
@@ -193,7 +196,7 @@ public final class SqliteInboxStore implements InboxStore {
                   entries_json = ?, total_messages = ?, event_revision = ?, priority = ?,
                   status = ?, available_at = ?, created_at = ?, updated_at = ?, revision = ?,
                   frozen_revision = ?, continued = ?, display_channel = ?,
-                  channel_summary_json = ?
+                  channel_summary_json = ?, attention_json = ?
                 WHERE id = ?
                 """)) {
             bindUpdate(statement, item);
@@ -227,10 +230,10 @@ public final class SqliteInboxStore implements InboxStore {
         bindBody(statement, item, 2);
     }
 
-    /** Binds the 16 UPDATE SET values, then the id at position 17. */
+    /** Binds the UPDATE SET values followed by the row id. */
     private void bindUpdate(PreparedStatement statement, InboxItem item) throws SQLException {
         bindBody(statement, item, 1);
-        statement.setString(17, item.id());
+        statement.setString(18, item.id());
     }
 
     private void bindBody(PreparedStatement statement, InboxItem item, int offset)
@@ -258,6 +261,12 @@ public final class SqliteInboxStore implements InboxStore {
             statement.setString(offset + 15, JSON.writeValueAsString(item.channelSummary()));
         } catch (Exception failure) {
             throw new SQLException("序列化 Inbox channelSummary 失败", failure);
+        }
+        try {
+            statement.setString(offset + 16, item.attention().directMentions() == 0
+                    ? null : JSON.writeValueAsString(item.attention()));
+        } catch (Exception failure) {
+            throw new SQLException("序列化 Inbox 点名计数失败", failure);
         }
     }
 
@@ -862,7 +871,18 @@ public final class SqliteInboxStore implements InboxStore {
                 result.getLong("frozen_revision"),
                 result.getInt("continued") != 0,
                 displayChannel == null ? "" : displayChannel,
-                channelSummary);
+                channelSummary,
+                readAttention(result.getString("attention_json")));
     }
 
+    private static InboxAttention readAttention(String json) {
+        if (json != null) {
+            try {
+                return JSON.readValue(json, InboxAttention.class);
+            } catch (Exception ignored) {
+                // The rest of the preview remains available.
+            }
+        }
+        return InboxAttention.EMPTY;
+    }
 }

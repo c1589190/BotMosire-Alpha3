@@ -104,6 +104,7 @@ weighting:
   importantDelaySeconds: 3
   normalDelaySeconds: 60   # 普通档独立唤醒等待，0..86400 秒（24 小时）
   sourcePriority:
+    # 基准分按来源匹配，人员和消息属性写在下方 attributes。
     "*": 0
     qq_private: 300
     qq_group: 200

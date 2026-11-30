@@ -48,10 +48,20 @@ public interface QqChannelPreviewFactory {
             }
             String sender = message.inbound().displayName().isBlank()
                     ? message.inbound().senderId() : message.inbound().displayName();
-            return new InboxEntry(message.localSeq(), message.inbound().at(), sender,
+            InboxEntry entry = new InboxEntry(message.localSeq(), message.inbound().at(), sender,
                     text.toString(), markers, channel.wireName(),
                     Map.of("rawSource", message.inbound().source().format(),
                             "messageId", message.inbound().messageId()));
+            return withDirectMention(entry, message.inbound().source().format(),
+                    message.inbound().segments());
         };
+    }
+
+    static InboxEntry withDirectMention(InboxEntry entry, String source, List<Segment> segments) {
+        boolean directed = segments.stream().anyMatch(segment -> "at".equals(segment.type())
+                && "true".equals(segment.data("is_you"))
+                && !"all".equalsIgnoreCase(segment.data("scope"))
+                && !"all".equalsIgnoreCase(segment.data("qq")));
+        return directed ? entry.withMentionSource(source) : entry;
     }
 }

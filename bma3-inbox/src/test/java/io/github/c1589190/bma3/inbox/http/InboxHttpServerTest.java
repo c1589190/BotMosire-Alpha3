@@ -243,6 +243,28 @@ class InboxHttpServerTest {
         }
     }
 
+    @Test
+    void invalidManualSelectorsCannotAcknowledgeAnyItems() throws Exception {
+        try (SqliteInboxStore store = new SqliteInboxStore(tempDir.resolve("bad-indices.db"))) {
+            InboxService service = new InboxService(store, DeliveryPolicy.defaults());
+            service.append(new AppendItem("qq_private/bot-1/1", "hello", 300, Instant.now()));
+            try (InboxHttpServer server = new InboxHttpServer("127.0.0.1", 0, "bma3", "token", service)) {
+                server.start();
+                String url = base(server) + "/v1/inboxes/bma3/ack";
+                for (String body : java.util.List.of("{\"indices\":null}", "{\"indices\":\"1\"}",
+                        "{\"indices\":[]}", "{\"indices\":[\"1\"]}", "{\"indices\":[1.0]}",
+                        "{\"indices\":[4294967297]}", "{\"rangeTo\":1}",
+                        "{\"rangeTo\":1,\"revision\":1}")) {
+                    HttpResponse<String> response = post(url, "token", body);
+                    assertThat(response.statusCode()).as("%s -> %s", body, response.body()).isEqualTo(400);
+                    assertThat(service.items()).hasSize(1);
+                }
+                assertThat(post(url, "token", "{\"indices\":[1]}").statusCode()).isEqualTo(200);
+                assertThat(service.items()).isEmpty();
+            }
+        }
+    }
+
     private static String base(InboxHttpServer server) {
         return "http://127.0.0.1:" + server.boundPort();
     }

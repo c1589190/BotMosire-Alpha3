@@ -1,8 +1,8 @@
 /**
  * BMA3 agent preset.
  *
- * Two things, no policy layer:
- *  - `persona`  injects the user's own system prompt (shadows `deployment:persona-prefix`).
+ *  - `persona` injects the user's own system prompt (shadows `deployment:persona-prefix`).
+ *  - `agent-instructions` loads workspace instructions using the same native row as Standard.
  *  - tool rows below decide the face by *mounting*: what the preset mounts is what the session
  *    sees. There is no allow/deny list and no `tools.restrict()` — the 0.0.5 group whitelist
  *    (`defaultTools` + `resolveToolGroups`) was deleted because it depended on other plugins
@@ -109,7 +109,7 @@ export function presetDefinition(ctx, config = {}, scopedMcp = false) {
   return {
     id: PRESET_ID,
     name: 'BMA3',
-    description: 'BMA3 角色扮演预设：注入自定义系统提示词 + 终端/图片/子 Agent 薄面；其余工具由 Agent 自己挂。',
+    description: 'BMA3 角色扮演预设，加载自定义系统提示词与工作区指令，提供终端、图片与子 Agent 工具。',
     plugins: [
       {
         id: 'persona',
@@ -122,6 +122,11 @@ export function presetDefinition(ctx, config = {}, scopedMcp = false) {
           ...(config.promptFile ? { promptFile: config.promptFile } : {}),
           ...(config.complete === undefined ? {} : { complete: config.complete }),
         },
+      },
+      {
+        id: 'agent-instructions',
+        name: hostToolRowName('@deepseek-ai/dsh-agent-instructions'),
+        config: { maxBytes: 65536 },
       },
       ...toolRows(ctx),
       ...sessionRows(),

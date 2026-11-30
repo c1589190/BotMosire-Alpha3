@@ -1,6 +1,7 @@
 package io.github.c1589190.bma3.app.official;
 
 import io.github.c1589190.bma3.app.channel.router.QqChannelRouteInput;
+import io.github.c1589190.bma3.app.channel.router.QqChannelPreviewFactory;
 import io.github.c1589190.bma3.app.channel.router.QqChannelRouteResult;
 import io.github.c1589190.bma3.app.channel.store.QqChannelObservationStore.ContentIntegrity;
 import io.github.c1589190.bma3.app.channel.store.QqChannelObservationStore.TimeReliability;
@@ -251,8 +252,8 @@ public final class OfficialQqIngest implements OfficialQqAccountEventSink {
             // The handler owns the atomic router.ingest call and therefore the board write. Never
             // call board.append first on this path.
             String sender = senderLabel(accountId, event, senderId, eventDisplayName);
-            InboxEntry preBoardEntry = preBoardInboxEntry(
-                    source, messageId, event, sender, segments);
+            InboxEntry preBoardEntry = boardInboxEntry(
+                    0L, source, messageId, event, sender, segments);
             QqChannelRouteInput input = new QqChannelRouteInput(
                     false,
                     accountId,
@@ -311,11 +312,8 @@ public final class OfficialQqIngest implements OfficialQqAccountEventSink {
 
         String sender = senderLabel(accountId, event, senderId, eventDisplayName);
         String channel = OfficialInboxProjectionSink.CHANNEL;
-        InboxEntry entry = OfficialQqSegments.entry(
-                appended.message().localSeq(), event.at(), sender, segments)
-                .withChannelEvidence(channel, Map.of(
-                        "rawSource", source.format(),
-                        "messageId", messageId));
+        InboxEntry entry = boardInboxEntry(appended.message().localSeq(),
+                source, messageId, event, sender, segments);
         String requestKey = OfficialQqSegments.requestKey(source.format(), messageId);
         Map<String, Object> channelSummary = new LinkedHashMap<>();
         channelSummary.put("channel", channel);
@@ -378,14 +376,14 @@ public final class OfficialQqIngest implements OfficialQqAccountEventSink {
                 safeDisplayName(event.memberRole()));
     }
 
-    private InboxEntry preBoardInboxEntry(SourceAddress source, String messageId,
-                                          OfficialQqEvent event, String sender,
-                                          List<Segment> segments) {
+    private InboxEntry boardInboxEntry(long localSeq, SourceAddress source, String messageId,
+                                       OfficialQqEvent event, String sender, List<Segment> segments) {
         String channel = OfficialInboxProjectionSink.CHANNEL;
-        return OfficialQqSegments.entry(0L, event.at(), sender, segments)
+        InboxEntry entry = OfficialQqSegments.entry(localSeq, event.at(), sender, segments)
                 .withChannelEvidence(channel, Map.of(
                         "rawSource", source.format(),
                         "messageId", messageId));
+        return QqChannelPreviewFactory.withDirectMention(entry, source.format(), segments);
     }
 
     private void recordReplyabilityAndDirectory(String accountId, OfficialQqEvent event) {

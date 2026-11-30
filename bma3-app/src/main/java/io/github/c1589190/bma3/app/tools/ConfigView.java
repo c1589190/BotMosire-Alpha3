@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.c1589190.bma3.app.config.AppConfig;
+import io.github.c1589190.bma3.app.config.ConfigLoader;
 
 /**
  * Redacted JSON view of the effective configuration.
@@ -86,6 +87,7 @@ final class ConfigView {
         weighting.set("attributes", JSON.valueToTree(config.weighting().attributes()));
         weighting.set("rules", JSON.valueToTree(config.weighting().rules()));
         weighting.set("commandPrefixes", JSON.valueToTree(config.weighting().commandPrefixes()));
+        weighting.set("warnings", JSON.valueToTree(ConfigLoader.weightingWarnings(config.weighting())));
 
         ObjectNode inbox = root.putObject("inbox");
         inbox.put("inboxId", config.inbox().inboxId());

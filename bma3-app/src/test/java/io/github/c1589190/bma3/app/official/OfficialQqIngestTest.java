@@ -777,6 +777,10 @@ class OfficialQqIngestTest {
             assertThat(inputs.get("msg-at-other").structuredMentionsTrusted()).isFalse();
             assertThat(inputs.get("msg-at-all").structuredMentionsTrusted()).isFalse();
             assertThat(inputs.get("msg-no-at").structuredMentionsTrusted()).isFalse();
+            var addressed = inputs.get("msg-at-bot");
+            assertThat(addressed.inboxEntry().mentionSource()).isEqualTo(addressed.source().format());
+            assertThat(inputs.get("msg-at-all").inboxEntry().mentionSource()).isEmpty();
+            assertThat(inputs.get("msg-at-other").inboxEntry().mentionSource()).isEmpty();
             assertThat(inputs.get("msg-at-bot").timeReliability())
                     .isEqualTo(TimeReliability.RELIABLE);
             assertThat(inputs.get("msg-at-bot").contentIntegrity())

@@ -6,6 +6,10 @@ import io.github.c1589190.agentmosire.agentlib.tool.ToolContext;
 import io.github.c1589190.agentmosire.agentlib.tool.ToolResult;
 import io.github.c1589190.bma3.app.config.AppConfig;
 import io.github.c1589190.bma3.core.priority.PriorityAttributes;
+import io.github.c1589190.bma3.core.priority.SourceKeyer;
+import io.github.c1589190.bma3.core.source.SourceAddress;
+import io.github.c1589190.bma3.qqconnect.tools.QqSourceKeyer;
+import io.github.c1589190.bma3.qqofficial.tools.QqOfficialSourceKeyer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +24,8 @@ import java.util.Map;
 public final class PriorityTools {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final SourceKeyer ONEBOT_KEYS = new QqSourceKeyer();
+    private static final SourceKeyer OFFICIAL_KEYS = new QqOfficialSourceKeyer();
 
     private PriorityTools() {
     }
@@ -53,7 +59,7 @@ public final class PriorityTools {
             Map<String, Object> properties = new LinkedHashMap<>();
             properties.put("text", Map.of("type", "string", "description", "消息正文"));
             properties.put("source", Map.of("type", "string",
-                    "description", "来源键，例如 qq_private/bot-1/3924945183 或 qq_group/bot-1/955432692"));
+                    "description", "规则键或完整来源地址，例如 qq_group/955432692 或 qq_group/bot-1/955432692"));
             properties.put("senderId", Map.of("type", "string", "description", "发送者 QQ 号（可选）"));
             properties.put("senderName", Map.of("type", "string", "description", "发送者昵称（可选）"));
             properties.put("attributes", Map.of("type", "array",
@@ -70,16 +76,22 @@ public final class PriorityTools {
             if (source.isBlank()) {
                 return ToolResult.error("INVALID_ARGUMENT", "source 不能为空");
             }
+            String sourceKey;
+            try {
+                sourceKey = keyForSource(source);
+            } catch (IllegalArgumentException invalid) {
+                return ToolResult.error("INVALID_ARGUMENT", invalid.getMessage());
+            }
             String text = text(args.get("text"));
             String senderId = text(args.get("senderId"));
-            String senderName = text(args.get("senderName"));
             PriorityAttributes attributes = attributes(args.get("attributes"));
 
-            PriorityDecision decision = resolver.resolve(source, senderId, senderName, attributes,
-                    text);
             AppConfig.Weighting weighting = resolver.weighting();
+            PriorityDecision decision = PriorityResolver.resolve(weighting, sourceKey, senderId,
+                    attributes, text);
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("source", source);
+            result.put("sourceKey", sourceKey);
             result.put("textPreview", text.length() <= 200 ? text : text.substring(0, 200) + "…");
             result.put("priority", decision.priority());
             result.put("dropped", decision.dropped());
@@ -96,6 +108,21 @@ public final class PriorityTools {
             } catch (Exception failure) {
                 return ToolResult.error("SERIALIZATION_FAILED", "无法序列化结果");
             }
+        }
+
+        private static String keyForSource(String source) {
+            int separator = source.indexOf('/');
+            if (separator < 0 || source.indexOf('/', separator + 1) < 0) {
+                return source;
+            }
+            String platform = source.substring(0, separator);
+            if (QqOfficialSourceKeyer.supportsPlatform(platform)) {
+                return OFFICIAL_KEYS.keyFor(SourceAddress.parse(source));
+            }
+            if ("qq_group".equals(platform) || "qq_private".equals(platform)) {
+                return ONEBOT_KEYS.keyFor(SourceAddress.parse(source));
+            }
+            return source;
         }
 
         private static String text(Object value) {

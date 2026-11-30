@@ -25,7 +25,7 @@ import java.util.function.Supplier;
  */
 public final class PriorityResolver {
 
-    public static final String PERSON_PREFIX = "qq_person_id/";
+    public static final String PERSON_PREFIX = AppConfig.Weighting.PERSON_ATTRIBUTE_PREFIX;
 
     private final Supplier<AppConfig.Weighting> weighting;
 
@@ -50,7 +50,11 @@ public final class PriorityResolver {
      */
     public PriorityDecision resolve(String sourceKey, String senderId, String senderName,
                                     PriorityAttributes attributes, String text) {
-        AppConfig.Weighting current = weighting.get();
+        return resolve(weighting.get(), sourceKey, senderId, attributes, text);
+    }
+
+    static PriorityDecision resolve(AppConfig.Weighting current, String sourceKey, String senderId,
+                                    PriorityAttributes attributes, String text) {
         List<String> reasons = new ArrayList<>();
 
         int base = PriorityRules.match(current.sourcePriority(), sourceKey)
@@ -74,7 +78,7 @@ public final class PriorityResolver {
                 }
             }
         }
-        delta += patternDelta(current, senderId, senderName, reasons);
+        delta += patternDelta(current, senderId, reasons);
         delta += contentDelta(current, text, sourceKey, reasons);
 
         int raw = base + delta;
@@ -113,8 +117,7 @@ public final class PriorityResolver {
     }
 
     /** Adds {@code qq_person_id/<qq>} rule values that match this message's sender. */
-    private static int patternDelta(AppConfig.Weighting current, String senderId,
-                                    String senderName, List<String> reasons) {
+    private static int patternDelta(AppConfig.Weighting current, String senderId, List<String> reasons) {
         int delta = 0;
         for (Map.Entry<String, Integer> entry : current.attributes().entrySet()) {
             String key = entry.getKey();

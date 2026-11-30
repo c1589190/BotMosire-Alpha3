@@ -581,7 +581,7 @@ export function renderPanel(panel, mentionMcp = true) {
   const lines = [
     `${WAKE_REVISION_HEADER} inbox=${panel?.inboxId ?? 'bma3'}`
       + ` rev=${panel?.revision ?? 0} push=${panel?.pushRevision ?? 0}`
-      + ` unread=${total} items=${items.length}/${total}`,
+      + ` unread=${total} items=${items.length}/${total} · ACK 由插件负责`,
   ]
   for (let position = 0; position < items.length; position++) {
     const item = items[position]
@@ -599,12 +599,22 @@ export function renderPanel(panel, mentionMcp = true) {
     if (includeOmitted && Number(item?.omittedMessages) > 0) {
       lines.push(`  …（省略 ${item.omittedMessages} 条）`)
     }
+    const attention = item?.attention
+    if (includeOmitted && Number.isSafeInteger(attention?.directMentions)
+      && Number.isSafeInteger(attention.latestSeq) && attention.latestSeq > 0
+      && typeof attention.latestSource === 'string' && attention.latestSource) {
+      const folded = attention.directMentions - entries.filter((entry) => entry?.mentionSource).length
+      if (folded > 0) {
+        lines.push(`  本批有 ${attention.directMentions} 条直接点名，其中 ${folded} 条未显示。`
+          + `最近一次 source=${JSON.stringify(attention.latestSource)} seq=${attention.latestSeq}`)
+      }
+    }
     if (Number(item?.truncatedChars) > 0) {
       lines.push(`  …（已截断 ${item.truncatedChars} 字）`)
     }
   }
   if (includeOmitted && Number(panel?.omittedItems) > 0) {
-    const hint = mentionMcp ? '；需要时用 inbox_list 拉全部' : ''
+    const hint = mentionMcp ? '，可用 inbox_items 查看更多' : ''
     lines.push(`…（另有 ${panel.omittedItems} 条未显示${hint}）`)
   }
   return lines.join('\n')

@@ -49,10 +49,10 @@ ls -lh dist/botmosire-a3-linux-x86_64.tar.gz
 
 DSH 插件需要 Node.js 22。浏览器工具需要 Chromium 和 ChromeDriver，本机 Snap Chromium 的驱动路径见[环境说明](docs/agents/ENVIRONMENT.md)。
 
-### 0.0.9-fix3 Linux DSH 一键包
+### 0.10.1-early Linux DSH 一键包
 
 在 Linux x86_64 上运行 `bash packaging/build-dsh-bundle.sh`，生成
-`dist/mosire-bma3-dsh-0.0.9-fix3-linux-x64-full.tgz`。在目标 DSH profile 安装后，
+`dist/mosire-bma3-dsh-0.10.1-early-linux-x64-full.tgz`。在目标 DSH profile 安装后，
 启动 profile 即可运行内置 Java、MCP 与 Inbox。Linux 插件还可托管由管理员指定的本机 JAR 或连接已运行的服务。
 配置与启停示例见 [DSH 托管指南](dsh-plugin/README.md#托管-bma3)。
 

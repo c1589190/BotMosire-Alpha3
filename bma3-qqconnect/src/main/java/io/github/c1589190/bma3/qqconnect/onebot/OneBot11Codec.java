@@ -56,8 +56,9 @@ public final class OneBot11Codec {
                 return Optional.empty();
             }
             long groupId = root.path("group_id").asLong(0L);
+            long selfId = root.path("self_id").asLong();
             JsonNode messageNode = root.get("message");
-            List<Segment> segments = parseSegments(messageNode);
+            List<Segment> segments = markDirectMentions(parseSegments(messageNode), selfId);
             boolean contentComplete = completeSegmentArray(messageNode);
             String replyTo = segments.stream()
                     .filter(segment -> "reply".equals(segment.type()))
@@ -70,7 +71,7 @@ public final class OneBot11Codec {
                     root.path("post_type").asText(),
                     root.path("message_type").asText(),
                     root.path("sub_type").asText(""),
-                    root.path("self_id").asLong(),
+                    selfId,
                     root.path("user_id").asLong(),
                     groupId,
                     root.path("message_id").asLong(),
@@ -86,6 +87,21 @@ public final class OneBot11Codec {
             throw new IllegalArgumentException("OneBot 事件解析失败（原因类型 "
                     + failure.getClass().getSimpleName() + "）");
         }
+    }
+
+    private static List<Segment> markDirectMentions(List<Segment> segments, long selfId) {
+        if (selfId <= 0) {
+            return segments;
+        }
+        String target = Long.toString(selfId);
+        return segments.stream().map(segment -> {
+            if (!"at".equals(segment.type()) || !target.equals(segment.data("qq"))) {
+                return segment;
+            }
+            Map<String, String> data = new LinkedHashMap<>(segment.data());
+            data.put("is_you", "true");
+            return new Segment(segment.type(), segment.text(), data);
+        }).toList();
     }
 
     /**

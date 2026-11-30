@@ -1,5 +1,6 @@
 package io.github.c1589190.bma3.inbox.core;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +41,8 @@ public record PanelItem(
         long frozenRevision,
         boolean waitingForQuiet,
         String displayChannel,
-        Map<String, Object> channelSummary) {
+        Map<String, Object> channelSummary,
+        @JsonInclude(JsonInclude.Include.NON_NULL) InboxAttention attention) {
 
     public PanelItem {
         source = source == null ? "" : source;
@@ -59,7 +61,7 @@ public record PanelItem(
                      List<InboxEntry> entries, int totalMessages, int omittedMessages,
                      ItemStatus status, Instant lastAt) {
         this(0, id, source, sourceLabel, priority, entries, totalMessages, omittedMessages,
-                status, lastAt, false, 0, 0L, false, "", Map.of());
+                status, lastAt, false, 0, 0L, false, "", Map.of(), null);
     }
 
     /** Compatibility constructor: no truncation/push metadata. */
@@ -67,7 +69,7 @@ public record PanelItem(
                      List<InboxEntry> entries, int totalMessages, int omittedMessages,
                      ItemStatus status, Instant lastAt, boolean continued) {
         this(index, id, source, sourceLabel, priority, entries, totalMessages, omittedMessages,
-                status, lastAt, continued, 0, 0L, false, "", Map.of());
+                status, lastAt, continued, 0, 0L, false, "", Map.of(), null);
     }
 
     /** Compatibility constructor for callers created before channel projection. */
@@ -77,12 +79,12 @@ public record PanelItem(
                      long frozenRevision, boolean waitingForQuiet) {
         this(index, id, source, sourceLabel, priority, entries, totalMessages, omittedMessages,
                 status, lastAt, continued, truncatedChars, frozenRevision, waitingForQuiet,
-                "", Map.of());
+                "", Map.of(), null);
     }
 
     public PanelItem withIndex(int newIndex) {
         return new PanelItem(newIndex, id, source, sourceLabel, priority, entries, totalMessages,
                 omittedMessages, status, lastAt, continued, truncatedChars, frozenRevision,
-                waitingForQuiet, displayChannel, channelSummary);
+                waitingForQuiet, displayChannel, channelSummary, attention);
     }
 }

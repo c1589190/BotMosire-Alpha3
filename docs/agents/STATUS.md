@@ -1,4 +1,54 @@
-# STATUS —— 更新时间：2026-11-24 (UTC+8)
+# STATUS —— 更新时间：2026-12-01 (UTC+8)
+
+## 2026-12-01：0.10.1-early Linux DSH 一键包
+
+- Maven 多模块、Java 启动器和 DSH npm 包均为 `0.10.1-early`。从当前工作区的隔离快照构建 `dist/mosire-bma3-dsh-0.10.1-early-linux-x64-full.tgz` 及 SHA-256 文件。外层校验、内置镜像摘要、npm 版本、镜像 manifest 与启动器版本全部匹配。
+- 在 `/var/tmp/bma3-0101-early.kkqyZE/src` 设置 `MAVEN_ARGS="-o -B -ntp -Dmaven.repo.local=/tmp/bma3-feedback-1130.4YWwYN/maven-repo -Djava.io.tmpdir=/var/tmp"`。`bash packaging/build-dsh-bundle.sh`、`./mvnw -l /var/tmp/bma3-0101-early.kkqyZE/maven-test.log test`、`NO_PROXY=127.0.0.1,localhost bash packaging/smoke.sh` 均 rc=0。Java 958 项中 956 项通过，真实浏览器、Windows DPAPI 各跳过一项。独立启动器 `/healthz` 返回 200。DSH 插件 `env -u DEEPSEEK_API_KEY node --test --experimental-test-isolation=none` rc=0、194/194。证据 `build.log`、`maven-test.log`、`smoke.log`、`node-test.log`。
+- `sha256sum -c mosire-bma3-dsh-0.10.1-early-linux-x64-full.tgz.sha256` 和隔离环境 `dsh plugin --profile web add <一键包> --ignore-scripts` 均 rc=0。`bash /var/tmp/bma3-0101-early.kkqyZE/oneclick/run.sh` 在真实 DSH Web `0.2.2-rc.5` 配 Mock 模型，rc=0、6 项断言组。覆盖内置 Java、凭据文件 0600、Inbox SSE、BMA3 日常 MCP、启停重连、两个工作区的指令和系统提示词，以及 Standard/Minimal 对照。证据 `checksum.log`、`install.log`、`oneclick-web.log`。
+- `bash /var/tmp/bma3-0101-early.kkqyZE/upgrade/upgrade.sh` rc=0，发布包 `0.0.9-fix3` 写入旧会话与 Inbox 绑定，替换安装后恢复历史、预设、绑定、MCP 工具并加载工作区 `AGENTS.md`。旧包按 GitHub 发行摘要校验。证据 `upgrade-{install,seed,resume}.log`。[旧版发行](https://github.com/c1589190/BotMosire-Alpha3/releases/tag/0.0.9-fix3)
+- 把一键包运行生成的会话基线交给隔离的 billion-context `0.1.218`，沿用 Node 探针命令执行 `--test tests/local-bma3-web-instructions.test.ts`，rc=0、1/1，压缩后 Mock 模型仍收到原文。证据 `oneclick-bili.log`。真实 QQ、真实模型、Windows 整合包及生产 profile 部署为 `NOT_RUN`。
+
+## 2026-12-01：BMA3 预设沿用 Standard 工作区指令
+
+- D-095。BMA3 预设挂载宿主 `@deepseek-ai/dsh-agent-instructions`，使用 Standard 的每链 65,536 字节预算。`AGENTS.md` 作为原生用户角色工作区指令加载。用户可以单独维护简短的 `systemprompt.md`。[设计](../superpowers/specs/2026-12-01-dsh-workspace-instructions-design.md) · [计划](../superpowers/plans/2026-12-01-dsh-workspace-instructions-plan.md)
+- 在 `dsh-plugin` 执行 `env -u DEEPSEEK_API_KEY node --test --experimental-test-isolation=none`，rc=0、194/194。隔离发布版 DSH Web `0.2.2-rc.5` 执行 `bash /tmp/bma3-dsh-context.KLKpa3/isolated-web-instructions/run.sh`，rc=0、4 项断言组，覆盖普通输入、合成 Inbox 唤醒、后续基线复用、工作区隔离、缺文件及 Standard/Minimal 对照。证据 `/tmp/bma3-dsh-context.KLKpa3/bma3-workspace-instructions-{node,web}.log`。
+- billion-context `0.1.218` 沿用隔离 Node 命令，`PROBE_FIXTURE` 指向上述 Web 探针生成的基线，执行 `--test tests/local-bma3-web-instructions.test.ts`，rc=0、1/1，确认一次真实代理折叠后 Mock 上游仍收到文件原文。证据同目录 `bma3-workspace-instructions-bili.log`。实际用户 profile 部署、热升级既有会话和真实模型行为为 `NOT_RUN`。
+
+## 2026-12-01：AGENTS.md 启动与压缩后提醒草案
+
+- BMA3 预设可在首个准入请求追加普通 user 提醒。bili 原生工具回执进入 DSH，代理内部预压缩和溢出折叠可在同一次请求内完成。全覆盖需要代理侧的压缩信号，并决定提醒写入模型请求后是否还要同步 DSH 会话日志。[设计草案](../superpowers/specs/2026-12-01-dsh-agents-md-read-reminders-design.md)
+- 在 `billion-context@0.1.218` 源码目录沿用前述隔离 Node 命令，执行 `--test tests/preflight-responses-wire.test.ts tests/issue1195-overflow-refold.test.ts`，rc=0、12/12，证据 `/tmp/bma3-dsh-context.KLKpa3/bili218-proxy-fold-paths.log`。实际提醒、DSH Web 联调及真实模型读取行为为 `NOT_RUN`。
+- 简化选项复用 Web Standard 的 DSH 工作区指令插件。沿用隔离 Node 命令执行 `native-agents-md-probe.ts`，rc=0、1 项断言组，验证两工作区按会话加载原文。代理 `tests/local-native-agents-md.test.ts` rc=0、1/1，验证宿主生成的原文跨一次真实回环折叠保留。日志 `dsh-native-agents-md.log` 与 `bili218-native-agents-md.log`。实际 BMA3 预设挂载待定。
+
+## 2026-12-01：DSH user 上下文与 billion-context 调查
+
+- DSH `0.2.2-rc.5` 通过 `systemPrompt.context()` 生成 user 角色快照。`billion-context@0.1.216` 的运行时快照保护仍依赖旧标记。回环验证 rc.5 的首次和更新快照可被折叠，宿主仍保有历史，稳定系统提示词和旧标记对照穿过同一折叠。人设注入方式待用户裁定。[调查与复现](../superpowers/reports/2026-12-01-dsh-billion-context-persona-investigation.md)
+- 发布版 DSH 核心 `role-probe.ts` rc=0，5 项断言组；精确版本代理的 `issue2481-dsh-runtime-context.test.ts`、`local-rc5-context.test.ts`、`local-rc5-merged-messages.test.ts` 均 rc=0，分别 4/4、11/11、7/7。命令和日志位置见报告，证据目录 `/tmp/bma3-dsh-context.KLKpa3/`。线上会话、真实模型对人设的遵循和代理自动折叠时机为 `NOT_RUN`。
+- 后续核对了原文回取、代理检查点及保留配置。同一 Node 命令运行 `tests/storage-replicas.test.ts` 和 `tests/local-rc5-recovery.test.ts` 均 rc=0，分别 4/4 和 2/2，证据同目录 `bili-replicas.log` 和 `bili-rc5-recovery-rerun.log`。
+- npm 当前稳定版 `0.1.218` 已包含 `0.1.217` 引入的新版快照识别和 `protectedUserPatterns`。同一 Node 命令使用 `resolve-proxy218.mjs`，上游 3 个测试文件 rc=0、14/14，`tests/local-rc5-latest.test.ts` rc=0、5/5。确认新版保住最新 rc.5 快照，正文保护可保住所有匹配 user 消息。证据 `bili218-upstream.log` 和 `bili218-rc5.log`。原地升级与旧压缩块自动恢复为 `NOT_RUN`。
+- 补测普通 user 正文保护的注入边界。DSH `prestep-pin-probe.ts` rc=0、1 项断言组；代理的重载和同 wire 分块探针均 rc=0、1/1。证据 `dsh-prestep-pin.log`、`bili218-protection-reload.log`、`bili218-protected-block-isolation.log`。配置能保护匹配正文块，已折叠原文仍由摘要覆盖。BMA3 设计待定，真实 DSH Web 装配为 `NOT_RUN`。
+
+## 2026-12-01：Inbox 积压保留点名定位
+
+- 基线 `feat/0.0.9-early` / `cc44bd8)，工作区含前批 ACK 与权重修复。SQLite 随每个 Inbox 条目保存直接点名次数与最近消息板位置。面板折叠点名时显示计数和原始来源、序号，`inbox_get` 提供结构化数据，DSH 日常入口提示使用 `inbox_items`。[设计](../superpowers/specs/2026-12-01-inbox-backlog-mentions-design.md) · [计划](../superpowers/plans/2026-12-01-inbox-backlog-mentions-plan.md)
+- `./mvnw -B -ntp -o -Djava.io.tmpdir=/var/tmp -Dmaven.repo.local=/tmp/bma3-feedback-1130.4YWwYN/maven-repo -l /tmp/bma3-backlog-mentions-maven.log test` rc=0，958 项中 956 项通过，真实浏览器和 Windows DPAPI 各跳过一项。覆盖 420 条积压、重开数据库、投影回放与另一渠道证据、冻结 ACK、假 OneBot 经 MCP 取得精确定位，以及 QQ 官方结构化点名识别。
+- 在 `dsh-plugin` 执行 `env -u DEEPSEEK_API_KEY node --test --experimental-test-isolation=none`，rc=0、194/194，证据 `/tmp/bma3-backlog-mentions-node.log`。`git diff --check` rc=0。真实 QQ、实际 DSH 会话和发行包烟测为 `NOT_RUN`。
+
+## 2026-12-01：Inbox ACK 与权重配置首批修复
+
+- 基线 `feat/0.0.9-early` / `cc44bd8`。MCP ACK 拒绝仅带 revision 和无效选择器，手工序号在锁内解析，DSH 面板标出插件负责确认。`set_config` 拒绝新增或改变的错位权重和无效整数，已有错位配置从日志及 `get_config` 可查。优先级解释复用 QQ 两种接入的来源投影并返回 `sourceKey`。[D-093](../superpowers/DESIGN_RULINGS.md) · [设计](../superpowers/specs/2026-11-30-inbox-ack-and-weighting-fixes-design.md) · [计划](../superpowers/plans/2026-11-30-inbox-ack-and-weighting-fixes-plan.md)
+- `./mvnw -B -ntp -o -Djava.io.tmpdir=/var/tmp -Dmaven.repo.local=/tmp/bma3-feedback-1130.4YWwYN/maven-repo -l /tmp/bma3-ack-weighting-fixes.z62PDo/maven-final.log test` rc=0，957 项中 955 项通过，真实浏览器和 Windows DPAPI 各跳过 1 项。首次全量的凭据路径测试受 `/tmp/.git` 影响，改用 `/var/tmp` 后定向测试 120 项和全量均通过。证据同目录 `maven.log`、`targeted-maven.log`。
+- 在 `dsh-plugin` 执行 `env -u DEEPSEEK_API_KEY node --test --experimental-test-isolation=none`，首轮 1 项等待超时，复跑 rc=0、194/194。证据 `/tmp/bma3-ack-weighting-fixes.z62PDo/{node,node-rerun}.log`。`git diff --check` rc=0。真实 QQ、真实 DSH 宿主和发行包烟测为 `NOT_RUN`。
+
+## 2026-11-30：0.0.9-fix3 Bot 使用反馈
+
+- 以 `feat/0.0.9-early` / `cc44bd8` 为基线，核对六项使用反馈及旧会话恢复。复现错放人员权重仍报告热重载成功、仅传 revision 的 MCP ACK 确认新项及窗口外项、单来源积压挤掉点名预览，以及转发文件缺下载标识。建议先收紧 ACK 选择器和配置键校验。其余现状、待裁定点和验证命令见[调查报告](../superpowers/reports/2026-11-30-fix3-bot-feedback-investigation.md)。
+- Maven 选定测试 rc=0，105 项通过，证据 `/tmp/bma3-feedback-1130.4YWwYN/src/*/target/surefire-reports/`。Node 26 选定插件测试 rc=0，50 项通过，证据 `/tmp/bma3-feedback-1130-dsh.EN1gkm.log`。临时复现 `python3 /tmp/bma3-feedback-1130.4YWwYN/run-probe.py` rc=0，9 项观察，证据 `probe.log`。全量门禁、真实 QQ、当前远端 DSH 会话与重启现场为 `NOT_RUN`。
+
+## 2026-11-24：X 接入与 BMA3 出站代理调查
+
+- 基线 `feat/0.0.9-early` / `cc44bd8`，远端分支同提交。核对了 X API v2 的单帖、指定用户时间线、OAuth 与按量收费，以及 Java、DSH、Chromium 的代理边界。建议先实现按需只读适配器和按服务选择的 HTTP CONNECT 代理。[调查报告](../superpowers/reports/2026-11-24-x-api-and-outbound-proxy-survey.md)
+- `python3 /tmp/bma3-x-proxy-survey.sA6n6jSZ/probe.py` rc=0，12 个 Java 21 / Node 22 和 26 回环分流场景，日志 `probe.log`。官方公开 oEmbed `curl` rc=0、HTTP 200。真实 X API 鉴权、远端代理、浏览器代理、写入与 Inbox 追踪为 `NOT_RUN`。本轮只有调查记录。
 
 ## 2026-11-24：完整 0.0.9-fix3 Linux 一键包
 
@@ -137,6 +187,22 @@
 - 父 POM、构建文档和 Windows 依赖引导脚本已更新到 ProjectMosire 公开发布的 AgentLib `0.2.8`。已核对公开 jar/POM 校验值和 Windows 固定源码 ZIP 的 SHA-256，镜像内 233 个 AgentLib 类与公开 jar 一致。发布入口见 [ProjectMosire v0.2.8](https://github.com/c1589190/ProjectMosire/releases/tag/v0.2.8)。
 - 全量 `flock /tmp/bma3-maven.lock ./mvnw -B -ntp -o test` rc=0，948 项、0 失败、0 错误、1 项真实浏览器跳过。隔离副本 `MAVEN_ARGS=-o NO_PROXY=127.0.0.1,localhost bash packaging/smoke.sh` rc=0，Linux 应用镜像启动和 `/healthz` 通过。Windows PowerShell `Parser.ParseFile` rc=0，原生 Windows 重建与运行 `NOT_RUN`。日志在 `/tmp/bma3-agentlib-dsh-1123.8Y39dHk9/` 的 `maven-test.log`、`packaging-smoke.log`、`windows-powershell-parse.log` 和 `windows-bootstrap-pin.log`。
 - [DSH 单命令安装调查](../superpowers/reports/2026-11-23-dsh-one-command-install-survey.md)已完成。隔离 Web profile 的 `dsh plugin --profile web add <tgz>`、`--dump-config` 和卸载均 rc=0。放进同一 `.tgz` 的 Java 镜像也通过安装与校验。包内自动启动、真实宿主端到端联调与远程包安装 `NOT_RUN`。下一步按用户对后端启停和首发平台的选择制定专题 spec。
+
+## 2026-11-21：0.0.8-hotfix1 已预发布
+
+- 用户授权本版仅修普通档 Inbox 间隔，最高允许 24 小时。基线 `feat/0.0.8-windows-mcp` / `212963a`，开工工作树有此前审查文档及用户会话导出。发布提交 `a30ea39`，标签 `v0.0.8-hotfix1` 已推送，14:47:56（UTC+8）公开预发布，七项资产。见 [Release](https://github.com/c1589190/BotMosire-Alpha3/releases/tag/v0.0.8-hotfix1)、[D-084](../superpowers/DESIGN_RULINGS.md)及[发布计划](../superpowers/plans/2026-11-21-0.0.8-hotfix1-plan.md)。
+- 全量 `flock /tmp/bma3-maven.lock ./mvnw -B -ntp -o test` rc=0，948 项、0 失败、0 错误、1 项真实浏览器跳过，证据 `/tmp/bma3-008-hotfix1.z8ky5vjx/java.log`。最终 Inbox 聚焦 `./mvnw -B -ntp -o -pl bma3-inbox -am -Dtest=InboxPushScheduleTest -Dsurefire.failIfNoSpecifiedTests=false test` rc=0，19 项通过，证据 `inbox-final.log`。插件 `npm test -- --experimental-test-isolation=none` rc=0，183 项通过，证据 `dsh.log`。
+- 隔离副本 `NO_PROXY=127.0.0.1,localhost MAVEN_ARGS=-o bash packaging/smoke.sh` rc=0，版本与健康检查通过，证据 `smoke.log`。候选 JAR `NO_PROXY=127.0.0.1,localhost python3 /tmp/bma3-008-hotfix1.z8ky5vjx/loopback.py` rc=0，实测 MCP 热改 1800、86400，拒绝 86401，且模拟 OneBot 高优先级可以经 SSE 与普通条目合批，证据 `loopback.log`。
+- `gh release download v0.0.8-hotfix1 --repo c1589190/BotMosire-Alpha3 --pattern '*'` 与 `sha256sum -c SHA256SUMS` rc=0，三个发布包与构建副本哈希一致，证据 `downloaded-check.log`。远程部署、真实 QQ 与 Windows 原生验收为 `NOT_RUN`。部署方升级后可用 `set_config` 设置 `weighting.normalDelaySeconds=1800`，默认值为 60。
+
+## 2026-11-21：架构审查与远程故障排查
+
+- 审查基线 `feat/0.0.8-windows-mcp` / `212963a`，开工工作树干净。本地复现 OneBot 账号移除后的重连竞态、未绑定入站消息漏投 Inbox、启动失败后锁未释放、上下文断层误判与悬挂请求。详见[架构审查](../superpowers/reports/2026-11-21-architecture-audit.md)。
+- 本轮全量 Java `flock /tmp/bma3-maven.lock ./mvnw -B -ntp -o test` 允许回环后 rc=0，945 项、0 失败、0 错误、1 项真实浏览器跳过，证据 `/tmp/bma3-architecture-java-loopback.log`。DSH 插件 `npm test -- --experimental-test-isolation=none` rc=0，183 项通过，证据 `/tmp/bma3-architecture-dsh-cases.log`。临时故障验证命令及输出见报告。
+- 远程会话导出核对 63,588 行，rc=0。11-21 13:02:06 至 14:03:47（UTC+8）连续 12 个 Inbox 回合在模型第一步收到 DeepSeek `400 Content Exists Risk`，14:05:12 随后执行解绑。摘要见 `/tmp/bma3-architecture-probes.Vt7OIwoN/session-summary.log`。下一步的诊断对照为相同模型与 provider 的独立空会话请求。
+- 14:22 用户授权复验新的远程 BMA3 会话。`python3 /tmp/bma3-remote-debug.4UfyWxha/ask.py` rc=0，snapshot 200，jar 与插件均为 `0.0.8-early`，问诊 202，`rq-5fdc16354ed6` 在 14:22:48（UTC+8）转为 `ANSWERED` 并确认模型在线。Watchdog 仍报 `CONTEXT_GAP`。证据 `/tmp/bma3-remote-debug.4UfyWxha/summary.log`。
+- 用户随后确认真实 QQ 收发正常。独立空会话手动对照、真实 DSH 宿主重启恢复、Windows 原生、打包烟测为 `NOT_RUN`。
+- 易用性与 token 审查新增两项可复现缺陷：仅带旧 revision 的 MCP ACK 会确认未推送的新条目，且长预览可超过配置上限。会话聚合见 `/tmp/bma3-architecture-probes.Vt7OIwoN/token-profile.log`（rc=0，195 回合中 173 个仅调用 ACK），本地复现见 `inbox-usability.log`（rc=0，两项）。修复优先级及优化方案已补进[架构审查](../superpowers/reports/2026-11-21-architecture-audit.md)。产品代码未改。
 
 ## 2026-11-19：0.0.8-early 预发布与 HTTP 调试机
 

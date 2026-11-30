@@ -67,7 +67,8 @@ class Bma3AppFakeQqTest {
             oneBot.send("""
                     {"post_type":"message","message_type":"private","self_id":10001,
                      "user_id":20002,"message_id":9001,"time":1762700000,
-                     "message":[{"type":"text","data":{"text":"hello-app"}}],
+                     "message":[{"type":"text","data":{"text":"hello-app"}},
+                                {"type":"at","data":{"qq":"10001"}}],
                      "sender":{"nickname":"Alice"}}
                     """);
 
@@ -103,7 +104,7 @@ class Bma3AppFakeQqTest {
             assertThat(read.isError()).isFalse();
             JsonNode readJson = mapper.readTree(text(read));
             assertThat(readJson.path("messages").get(0).path("text").asText())
-                    .isEqualTo("hello-app");
+                    .isEqualTo("hello-app\n10001");
 
             McpSchema.CallToolResult items = mcp.callTool(new McpSchema.CallToolRequest(
                     "inbox_items", Map.of()));
@@ -112,10 +113,22 @@ class Bma3AppFakeQqTest {
             assertThat(itemList.path("items")).hasSize(1);
             String itemId = itemList.path("items").get(0).path("id").asText();
 
+            McpSchema.CallToolResult incompleteAck = mcp.callTool(new McpSchema.CallToolRequest(
+                    "inbox_ack", Map.of("revision", itemList.path("revision").longValue())));
+            assertThat(incompleteAck.isError()).isTrue();
+            assertThat(text(incompleteAck)).contains("revision", "itemIds");
+            assertThat(app.inboxService().status().unread()).isEqualTo(1);
+
             McpSchema.CallToolResult detail = mcp.callTool(new McpSchema.CallToolRequest(
                     "inbox_get", Map.of("itemId", itemId)));
             assertThat(detail.isError()).isFalse();
-            assertThat(mapper.readTree(text(detail)).path("entries")).hasSize(1);
+            JsonNode detailJson = mapper.readTree(text(detail));
+            assertThat(detailJson.path("entries")).hasSize(1);
+            JsonNode attention = detailJson.path("attention");
+            assertThat(attention.path("directMentions").asInt()).isEqualTo(1);
+            assertThat(attention.path("latestSource").asText()).isEqualTo("qq_private/bot-1/20002");
+            assertThat(attention.path("latestSeq").asLong())
+                    .isEqualTo(detailJson.path("entries").get(0).path("localSeq").asLong());
 
             McpSchema.CallToolResult acked = mcp.callTool(new McpSchema.CallToolRequest(
                     "inbox_ack", Map.of("itemIds", List.of(itemId))));

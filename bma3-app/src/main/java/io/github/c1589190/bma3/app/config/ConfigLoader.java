@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,6 +24,9 @@ public final class ConfigLoader {
     private static final Pattern ENV_REF = Pattern.compile("\\$\\{ENV:([A-Za-z_][A-Za-z0-9_]*)}");
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
     private static final Set<String> LOG_LEVELS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR");
+    private static final Set<String> QQ_WEIGHT_ATTRIBUTES = AppConfig.Weighting.defaultAttributes().keySet();
+    private static final Pattern QQ_PERSON_WEIGHT_KEY = Pattern.compile(
+            AppConfig.Weighting.PERSON_ATTRIBUTE_PREFIX + "[0-9]{1,19}");
     private static final Set<String> QQOFFICIAL_FIELDS =
             Set.of("accounts", "transport", "reconnect", "http", "matching");
     private static final Set<String> QQOFFICIAL_ACCOUNT_FIELDS =
@@ -52,16 +56,17 @@ public final class ConfigLoader {
             return AppConfig.defaults();
         }
         try {
-            String raw = Files.readString(file);
+            return validateParsed(readYaml(Files.readString(file), env));
+        } catch (IOException failure) {
+            throw new ConfigException("config", safeIoMessage(failure));
+        }
+    }
+
+    static JsonNode readYaml(String raw, Map<String, String> env) {
+        try {
             rejectEnvInterpolationInQqOfficial(raw);
-            String interpolated = interpolate(raw, env);
-            JsonNode node = YAML.readTree(interpolated);
-            AppConfig config = parse(node == null ? YAML.createObjectNode() : node);
-            List<ConfigError> errors = validate(config);
-            if (!errors.isEmpty()) {
-                throw new ConfigException(errors);
-            }
-            return config;
+            JsonNode node = YAML.readTree(interpolate(raw, env));
+            return node == null ? YAML.createObjectNode() : node;
         } catch (ConfigException failure) {
             throw failure;
         } catch (IOException failure) {
@@ -71,8 +76,45 @@ public final class ConfigLoader {
         }
     }
 
+    static AppConfig validateParsed(JsonNode node) {
+        try {
+            AppConfig config = parse(node);
+            List<ConfigError> errors = validate(config);
+            if (!errors.isEmpty()) {
+                throw new ConfigException(errors);
+            }
+            return config;
+        } catch (ConfigException failure) {
+            throw failure;
+        } catch (RuntimeException failure) {
+            throw new ConfigException("config", safeRuntimeMessage(failure));
+        }
+    }
+
     public static Path configFile(Path root) {
         return Files.isDirectory(root) ? root.resolve("config/app.yaml") : root;
+    }
+
+    /** Legacy placements stay readable so they can be removed in a normal config edit. */
+    public static List<ConfigError> weightingWarnings(AppConfig.Weighting weighting) {
+        return weighting.sourcePriority().keySet().stream()
+                .sorted()
+                .map(ConfigLoader::misplacedSourcePriorityKey)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    static ConfigError misplacedSourcePriorityKey(String key) {
+        String prefix = AppConfig.Weighting.PERSON_ATTRIBUTE_PREFIX;
+        String label = key;
+        if (key.equals("qq_person_id") || key.startsWith(prefix)) {
+            label = QQ_PERSON_WEIGHT_KEY.matcher(key).matches() ? key : prefix + "<QQ号>";
+        } else if (!QQ_WEIGHT_ATTRIBUTES.contains(key)) {
+            return null;
+        }
+        return new ConfigError("weighting.sourcePriority." + label,
+                "此属性应放在 weighting.attributes." + label);
     }
 
     public static List<ConfigError> validate(AppConfig config) {
@@ -319,7 +361,7 @@ public final class ConfigLoader {
     }
 
     /** YAML parser messages can contain the offending line; return only location metadata. */
-    private static String safeIoMessage(IOException failure) {
+    static String safeIoMessage(IOException failure) {
         if (failure instanceof JsonProcessingException parseFailure
                 && parseFailure.getLocation() != null) {
             return "YAML 解析失败（line " + parseFailure.getLocation().getLineNr()

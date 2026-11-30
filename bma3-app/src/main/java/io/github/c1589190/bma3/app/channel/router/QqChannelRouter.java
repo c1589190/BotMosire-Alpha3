@@ -1256,7 +1256,7 @@ public final class QqChannelRouter {
                     "InboxEntry channel 与 observation channel 不一致");
         }
         return new InboxEntry(observation.boardLocalSeq(), entry.at(), entry.sender(),
-                entry.text(), entry.markers(), channel.wireName(), entry.evidence());
+                entry.text(), entry.markers(), channel.wireName(), entry.evidence(), entry.mentionSource());
     }
 
     private static InboxEntry withLocalSeq(InboxEntry entry, long localSeq, Channel channel) {
@@ -1265,7 +1265,7 @@ public final class QqChannelRouter {
                     channel.wireName(), Map.of());
         }
         return new InboxEntry(localSeq, entry.at(), entry.sender(), entry.text(),
-                entry.markers(), channel.wireName(), entry.evidence());
+                entry.markers(), channel.wireName(), entry.evidence(), entry.mentionSource());
     }
 
     private static Map<String, Object> summary(QqChannelRouteInput input, Observation observation,

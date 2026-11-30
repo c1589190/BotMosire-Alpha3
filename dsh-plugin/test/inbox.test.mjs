@@ -70,17 +70,20 @@ test('renderPanel shows bounded windows, source labels and relation markers', ()
         priority: 300,
         totalMessages: 128,
         omittedMessages: 122,
+        attention: { directMentions: 2, latestSource: 'qq_group/bot-1/955432692', latestSeq: 42 },
         entries: [
           { line: '[20:08] #101 LvtN：欢迎回来？ [@3924945183] [图片]' },
         ],
       },
     ],
   })
-  assert.match(text, /^\[INBOX_PANEL\] inbox=bma3 rev=42 push=0 unread=3 items=1\/3/)
+  assert.match(text, /^\[INBOX_PANEL\] inbox=bma3 rev=42 push=0 unread=3 items=1\/3 · ACK 由插件负责/)
   assert.match(text, /\[QQ群 955432692\] #1 priority=300 total=128 shown=1/)
   assert.match(text, /\[@3924945183\]/)
   assert.match(text, /\[图片\]/)
   assert.match(text, /省略 122 条/)
+  assert.match(text, /本批有 2 条直接点名，其中 2 条未显示。最近一次 source="qq_group\/bot-1\/955432692" seq=42/)
+  assert.match(text, /可用 inbox_items 查看更多/)
   assert.match(text, /另有 1 条未显示/)
   assert.doesNotMatch(text, /history|完整内容在服务端|请调用 inbox_list/)
 })
